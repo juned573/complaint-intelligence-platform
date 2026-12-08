@@ -68,3 +68,13 @@ def test_corpus_scores_skip_empty_references():
 def test_corpus_wer_counts_all_words_together():
     scores = corpus_scores(["a b c d", "e f"], ["a b c x", "e f"])
     assert scores["wer"] == pytest.approx(1 / 6)
+
+
+# ---------- Decoding settings ----------
+
+def test_decoding_presets():
+    from speech.transcribe import DECODING
+
+    assert DECODING["greedy"] == {}
+    assert DECODING["no_repeat"]["no_repeat_ngram_size"] == 3
+    assert DECODING["fallback"]["temperature"][0] == 0.0  # always try greedy first

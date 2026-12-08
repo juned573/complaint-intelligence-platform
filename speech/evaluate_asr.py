@@ -40,7 +40,8 @@ REPORT_DIR = PROJECT_ROOT / "reports" / "asr"
 LANG_NAMES = {"hi": "Hindi", "mr": "Marathi", "en": "English"}
 
 
-def run(manifests, model_name, name, forced_language=True, limit=0, classify=False):
+def run(manifests, model_name, name, forced_language=True, limit=0, classify=False,
+        decoding="greedy"):
     from speech.transcribe import WhisperTranscriber
 
     df = pd.concat([pd.read_csv(m, dtype=str, keep_default_na=False) for m in manifests],
@@ -50,8 +51,8 @@ def run(manifests, model_name, name, forced_language=True, limit=0, classify=Fal
     if limit:
         df = df.groupby("lang", group_keys=False).head(limit)
 
-    print(f"Loading {model_name} ...")
-    transcriber = WhisperTranscriber(model_name)
+    print(f"Loading {model_name} (decoding: {decoding}) ...")
+    transcriber = WhisperTranscriber(model_name, decoding=decoding)
     classify_complaint = None
     if classify:
         from app.classifier import classify_complaint
@@ -81,7 +82,7 @@ def run(manifests, model_name, name, forced_language=True, limit=0, classify=Fal
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     results.to_csv(RESULTS_DIR / f"{name}_predictions.csv", index=False, encoding="utf-8")
     report = build_report(results, skipped, model_name, name, forced_language,
-                          time.perf_counter() - started)
+                          time.perf_counter() - started, decoding)
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
     (REPORT_DIR / f"{name}.md").write_text(report, encoding="utf-8")
     print("\n" + report)
@@ -92,11 +93,12 @@ def _pct(value):
     return "n/a" if value is None else f"{100 * value:.1f}%"
 
 
-def build_report(results, skipped, model_name, name, forced_language, seconds) -> str:
+def build_report(results, skipped, model_name, name, forced_language, seconds,
+                 decoding="greedy") -> str:
     lines = [
         f"# ASR evaluation: {name}",
         "",
-        f"- Model: `{model_name}`  |  Language: "
+        f"- Model: `{model_name}`  |  Decoding: `{decoding}`  |  Language: "
         f"{'given to the model' if forced_language else 'auto-detected'}  |  Date: {date.today()}",
         f"- Clips scored: {len(results)}  |  Skipped by quality checks: {len(skipped)}  |  "
         f"Total run time: {seconds / 60:.1f} min on CPU",
@@ -159,8 +161,11 @@ def main() -> None:
     parser.add_argument("--limit", type=int, default=0, help="max clips per language (0 = all)")
     parser.add_argument("--classify", action="store_true",
                         help="also classify transcripts of clips with an expected category")
+    parser.add_argument("--decoding", default="greedy", choices=["greedy", "no_repeat", "fallback"],
+                        help="how the model picks each next word (see speech/transcribe.py)")
     args = parser.parse_args()
-    run(args.manifests, args.model, args.name, not args.auto_language, args.limit, args.classify)
+    run(args.manifests, args.model, args.name, not args.auto_language, args.limit, args.classify,
+        args.decoding)
 
 
 if __name__ == "__main__":

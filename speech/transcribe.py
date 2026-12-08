@@ -30,6 +30,19 @@ DEFAULT_MODEL = "openai/whisper-small"
 # Names Whisper expects for the languages we support
 LANGUAGES = {"hi": "hindi", "mr": "marathi", "en": "english"}
 
+# Decoding settings (how the model picks each next word).
+#   greedy     always the most likely word (fast, but can get stuck repeating itself)
+#   no_repeat  greedy, but never repeat the same 3 words in a row
+#   fallback   OpenAI Whisper's own approach: if the output looks repetitive (it
+#              compresses too well) or unlikely, decode again with a little randomness
+DECODING = {
+    "greedy": {},
+    "no_repeat": {"no_repeat_ngram_size": 3},
+    "fallback": {"temperature": (0.0, 0.2, 0.4, 0.6, 0.8, 1.0),
+                 "compression_ratio_threshold": 2.4, "logprob_threshold": -1.0,
+                 "do_sample": False},
+}
+
 
 @dataclass
 class Transcript:
@@ -45,12 +58,16 @@ class Transcript:
 
 
 class WhisperTranscriber:
-    def __init__(self, model_name: str = DEFAULT_MODEL, device: str = "cpu"):
+    def __init__(self, model_name: str = DEFAULT_MODEL, device: str = "cpu",
+                 decoding: str = "greedy"):
         import torch
         from transformers import WhisperForConditionalGeneration, WhisperProcessor
 
+        if decoding not in DECODING:
+            raise ValueError(f"Unknown decoding '{decoding}'. Choose from {list(DECODING)}.")
         self.model_name = model_name
         self.device = device
+        self.decoding = decoding
         self.processor = WhisperProcessor.from_pretrained(model_name)
         self.model = WhisperForConditionalGeneration.from_pretrained(model_name).to(device)
         self.model.eval()
@@ -74,8 +91,8 @@ class WhisperTranscriber:
         features = self.processor(audio, sampling_rate=SAMPLE_RATE,
                                   return_tensors="pt").input_features.to(self.device)
         with self._torch.inference_mode():
-            ids = self.model.generate(features, language=whisper_language,
-                                      task="transcribe", max_new_tokens=225)
+            ids = self.model.generate(features, language=whisper_language, task="transcribe",
+                                      max_new_tokens=225, **DECODING[self.decoding])
         text = self.processor.batch_decode(ids, skip_special_tokens=True)[0].strip()
         return Transcript(text=text, language=whisper_language, duration_s=round(duration, 2),
                           processing_s=round(time.perf_counter() - started, 2))
@@ -87,6 +104,7 @@ def get_transcriber() -> WhisperTranscriber:
     return WhisperTranscriber(
         model_name=os.getenv("WHISPER_MODEL", DEFAULT_MODEL),
         device=os.getenv("WHISPER_DEVICE", "cpu"),
+        decoding=os.getenv("WHISPER_DECODING", "greedy"),
     )
 
 

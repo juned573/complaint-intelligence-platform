@@ -67,11 +67,28 @@ def _relative(path: Path) -> str:
 
 # ---------- FLEURS ----------
 
-def read_fleurs_tsv(lang: str, split: str) -> pd.DataFrame:
+def download(filename: str, attempts: int = 8) -> str:
+    """Download a file from the FLEURS repo, retrying when the connection drops.
+    Partial downloads are resumed, so each retry continues where the last one stopped."""
+    import time
+
     from huggingface_hub import hf_hub_download
 
+    for attempt in range(1, attempts + 1):
+        try:
+            return hf_hub_download(FLEURS_REPO, filename, repo_type="dataset")
+        except Exception as e:  # network errors come in many types (OSError, httpx, ...)
+            if attempt == attempts:
+                raise
+            wait = min(10 * attempt, 60)
+            print(f"Download of {filename} interrupted ({type(e).__name__}); "
+                  f"retry {attempt}/{attempts - 1} in {wait}s")
+            time.sleep(wait)
+
+
+def read_fleurs_tsv(lang: str, split: str) -> pd.DataFrame:
     code = FLEURS_CODES[lang]
-    path = hf_hub_download(FLEURS_REPO, f"data/{code}/{split}.tsv", repo_type="dataset")
+    path = download(f"data/{code}/{split}.tsv")
     df = pd.read_csv(path, sep="\t", header=None, names=TSV_COLUMNS,
                      quoting=3, dtype=str, keep_default_na=False)
     df["split"] = split
@@ -91,15 +108,12 @@ def check_sentence_leakage(tables: dict) -> dict:
 
 def extract_clips(lang: str, split: str, file_names: set, out_dir: Path) -> None:
     """Download the split's audio archive and extract only the requested files."""
-    from huggingface_hub import hf_hub_download
-
     out_dir.mkdir(parents=True, exist_ok=True)
     missing = {f for f in file_names if not (out_dir / f).exists()}
     if not missing:
         return
     code = FLEURS_CODES[lang]
-    archive = hf_hub_download(FLEURS_REPO, f"data/{code}/audio/{split}.tar.gz",
-                              repo_type="dataset")
+    archive = download(f"data/{code}/audio/{split}.tar.gz")
     with tarfile.open(archive, "r:gz") as tar:
         for member in tar:
             name = Path(member.name).name
