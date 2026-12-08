@@ -1,3 +1,9 @@
 .venv/
 .env
 __pycache__/
+# Speech data and models stay out of Git (size and data protection)
+data/
+models/
+mlruns/
+*.wav
+*.flac

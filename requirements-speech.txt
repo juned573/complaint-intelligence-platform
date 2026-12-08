@@ -1,0 +1,20 @@
+# Speech-to-text (Whisper) work: data preparation, inference, evaluation and fine-tuning.
+# Kept separate from requirements.txt because PyTorch is large and the text-only app
+# on Vercel does not need it.
+#
+# CPU-only PyTorch (no NVIDIA GPU needed):
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+#   pip install -r requirements-speech.txt
+-r requirements.txt
+torch
+# 5.25+ requires the "kernels" package, whose compiled files are blocked by Windows
+# Smart App Control on the development laptop. 5.24.1 is the newest release without it.
+transformers==5.24.1
+huggingface_hub
+soundfile
+librosa
+jiwer
+numpy
+# 3.1.2 was blocked by Windows Smart App Control on the development laptop; 3.1.1 loads fine
+pandas==3.1.1
+matplotlib

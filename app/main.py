@@ -11,11 +11,12 @@ import uuid
 from pathlib import Path
 from typing import List, Optional
 
-from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
+from app import speech_service
 from app.classifier import CATEGORY_NAMES, CONFIG, MODEL, THRESHOLD, classify_complaint
 from app.logging_config import error_details, log_event, request_id_var, setup_logging
 from app.schemas import BatchComplaintRequest, ClassificationResult, ComplaintRequest
@@ -199,3 +200,58 @@ def classify_batch(request: BatchComplaintRequest):
         results=results,
         failures=failures,
     )
+
+
+# ---------- Speech (optional: needs requirements-speech.txt) ----------
+class TranscriptResponse(BaseModel):
+    text: str
+    language: Optional[str]
+    duration_s: float
+    processing_s: float
+
+
+class AudioClassificationResponse(BaseModel):
+    transcript: TranscriptResponse
+    classification: ClassificationResult
+
+
+async def _transcribe_upload(audio: UploadFile, language: Optional[str]) -> TranscriptResponse:
+    """Shared by both speech endpoints: size check, transcription, privacy-safe logging."""
+    data = await audio.read(speech_service.MAX_AUDIO_BYTES + 1)
+    if len(data) > speech_service.MAX_AUDIO_BYTES:
+        raise HTTPException(status_code=413, detail="Audio file is larger than 10 MB.")
+    if not data:
+        raise HTTPException(status_code=422, detail="The audio file is empty.")
+    try:
+        result = speech_service.transcribe_bytes(data, audio.filename, language or None)
+    except speech_service.SpeechUnavailable as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    # Only lengths and timings are logged, never the audio or the transcript
+    log_event("transcribed", language=result.language or "auto",
+              duration_s=result.duration_s, processing_s=result.processing_s,
+              text_length=len(result.text))
+    return TranscriptResponse(text=result.text, language=result.language,
+                              duration_s=result.duration_s, processing_s=result.processing_s)
+
+
+@app.post("/transcribe", response_model=TranscriptResponse)
+async def transcribe(audio: UploadFile = File(...), language: Optional[str] = Form(None)):
+    """Speech to text with Whisper. language: hi, mr, en, or leave empty to auto-detect.
+    Up to 30 seconds of audio and 10 MB."""
+    return await _transcribe_upload(audio, language)
+
+
+@app.post("/classify/audio", response_model=AudioClassificationResponse)
+async def classify_audio(audio: UploadFile = File(...), language: Optional[str] = Form(None)):
+    """A spoken complaint: Whisper writes it down, then the complaint is classified."""
+    transcript = await _transcribe_upload(audio, language)
+    if not transcript.text.strip():
+        raise HTTPException(status_code=422, detail="No speech was recognised in the audio.")
+    try:
+        classification = classify_complaint(transcript.text)
+    except Exception as e:
+        log_event("classification_failed", logging.ERROR, source="audio", **error_details(e))
+        raise HTTPException(status_code=503, detail="Classification service error.")
+    return AudioClassificationResponse(transcript=transcript, classification=classification)
