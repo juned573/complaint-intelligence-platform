@@ -1,0 +1,31 @@
+file,lang,transcript,expected_category,note
+own_01.m4a,hi,मेरा प्रोडक्ट अभी तक डिलीवर नहीं हुआ,Delivery Issue,
+own_02.m4a,hi,बीज बोने के बाद भी अंकुर नहीं निकले पूरी फसल खराब हो गई,Product Issue,
+own_03.m4a,hi,पेमेंट फेल हो गया लेकिन मेरे खाते से पैसे कट गए,Payment Issue,
+own_04.m4a,hi,सोलर पंप लगाने के लिए टेक्नीशियन अभी तक नहीं आया,Installation Issue,
+own_05.m4a,hi,कस्टमर केयर वाले फोन ही नहीं उठाते,Service Issue,
+own_06.m4a,hi,बैटरी वाला स्प्रेयर चार्ज नहीं हो रहा,Device Issue,
+own_07.m4a,hi,खाद की बोरियां फटी हुई मिलीं,Product Issue,background noise
+own_08.m4a,hi,मुझे गलत साइज़ के जूते भेज दिए गए,Delivery Issue,
+own_09.m4a,hi,मेरा रिफंड पंद्रह दिन से नहीं आया,Payment Issue,
+own_10.m4a,hi,मेरा फोन बार बार बंद हो जाता है,Device Issue,
+own_11.m4a,mr,माझं डिव्हाइस चालू होत नाहीये,Device Issue,
+own_12.m4a,mr,माझी ऑर्डर अजून आली नाही आठवडा झाला,Delivery Issue,
+own_13.m4a,mr,बियाणे उगवलेच नाहीत पूर्ण पेरणी वाया गेली,Product Issue,
+own_14.m4a,mr,पैसे कापले गेले पण ऑर्डर कन्फर्म झाली नाही,Payment Issue,
+own_15.m4a,mr,टेक्निशियन इन्स्टॉलेशनसाठी आलाच नाही,Installation Issue,
+own_16.m4a,mr,हेल्पलाईनवर फोन केला तर कोणी उचलत नाही,Service Issue,background noise
+own_17.m4a,mr,ड्रोन स्प्रेयर मध्येच बंद पडतो,Device Issue,
+own_18.m4a,mr,खताची ऑर्डर अजून मिळाली नाही,Delivery Issue,
+own_19.m4a,mr,रिफंड अजून मिळाला नाही,Payment Issue,
+own_20.m4a,mr,मला मिळालेलं भांडं तुटलेलं होतं,Product Issue,
+own_21.m4a,hi,मेरा TV on ही नहीं हो रहा screen black है,Device Issue,
+own_22.m4a,hi,Order पांच दिन late है अभी तक deliver नहीं हुआ,Delivery Issue,
+own_23.m4a,hi,Seeds का payment UPI से किया पैसा कट गया पर order confirm नहीं हुआ,Payment Issue,background noise
+own_24.m4a,hi,Customer support ने बोला call करेंगे एक हफ्ता हो गया,Service Issue,
+own_25.m4a,hi,Pump का motor चालू ही नहीं हो रहा,Device Issue,
+own_26.m4a,mr,Installation अजून झालेलं नाही,Installation Issue,
+own_27.m4a,mr,Mobile चा charging port काम करत नाही,Device Issue,
+own_28.m4a,mr,Delivery boy ने चुकीचं parcel दिलं,Delivery Issue,background noise
+own_29.m4a,mr,Fertilizer ची quality खराब आहे पिकावर काहीच फरक नाही,Product Issue,
+own_30.m4a,mr,Technician आला पण AC install न करता गेला,Installation Issue,background noise
