@@ -65,6 +65,7 @@ def run(manifests, model_name, name, forced_language=True, limit=0, classify=Fal
         scores = utterance_scores(r.text_raw, result.text)
         row = {
             "utt_id": r.utt_id, "lang": r.lang, "source": r.source,
+            "gender": getattr(r, "gender", ""),
             "duration_s": result.duration_s, "processing_s": result.processing_s,
             "reference": normalize_text(r.text_raw), "hypothesis": normalize_text(result.text),
             "wer": scores["wer"], "cer": scores["cer"],
@@ -115,6 +116,17 @@ def build_report(results, skipped, model_name, name, forced_language, seconds,
                      f"{_pct(s['cer'])} | {g['duration_s'].mean():.1f}s | {rtf:.2f} |")
     lines += ["", "Real-time factor = processing time / audio length (below 1.0 is faster "
               "than real time).", ""]
+
+    genders = results[results["gender"].isin(["male", "female"])] if "gender" in results else results.iloc[0:0]
+    if len(genders):
+        lines += ["## By speaker gender", "",
+                  "An overall score can hide a model that works worse for one group of speakers.", "",
+                  "| Language | Gender | Clips | WER | CER |", "|---|---|---|---|---|"]
+        for (lang, gender), g in genders.groupby(["lang", "gender"]):
+            s = corpus_scores(g["reference"], g["hypothesis"])
+            lines.append(f"| {LANG_NAMES.get(lang, lang)} | {gender} | {s['clips']} | "
+                         f"{_pct(s['wer'])} | {_pct(s['cer'])} |")
+        lines.append("")
 
     quiet = results["warnings"].str.contains("very_quiet", na=False)
     if quiet.any():

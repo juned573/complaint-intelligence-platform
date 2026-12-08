@@ -20,8 +20,7 @@ recordings of informal, mixed-language complaints recorded on a laptop/phone mic
 2. **Leakage check:** FLEURS has no speaker IDs, but several speakers read the same
    sentence. A sentence that appeared in both training and test data would let the
    model memorise test answers. The script counts sentences shared between splits
-   and drops any shared sentence from dev and test. For Hindi the count was 0 for
-   every pair of splits.
+   and drops any shared sentence from dev and test.
 3. A random subset per split can be taken (`--max-per-split`, fixed seed 42) so the
    CPU evaluation finishes in reasonable time. The evaluation runs use 150 clips per
    language.
@@ -52,8 +51,23 @@ field conditions, so excluding them would make the evaluation look better than r
 use. They are now kept with a `very_quiet` warning, and the evaluation reports their
 error rate separately.
 
-Hindi test subset (150 clips): 149 kept, 1 excluded (too_long), 6 kept with
-`very_quiet`. 76 male and 74 female speakers' clips; average length 11.5 s.
+| Subset (150 random clips, seed 42) | Kept | Excluded | Kept with `very_quiet` | Male / female clips | Avg. length |
+|---|---|---|---|---|---|
+| Hindi test | 149 | 1 (too_long) | 6 | 76 / 74 | 11.5 s |
+| Marathi test | 146 | 4 (too_long) | 8 | 100 / 50 | 13.9 s |
+
+The Marathi subset has twice as many male as female clips, so the evaluation reports
+WER by gender as well as overall, to check the model is not worse for one group.
+
+The leakage check found no sentence shared between train, dev and test for either
+language.
+
+## Downloading on an unreliable connection
+
+The Marathi test archive (720 MB) failed twice mid-download on the development
+connection (a decoding error, then "connection reset by the remote host"). The
+download step now retries up to 8 times with increasing waits and resumes partial
+files, which got it through on the third run.
 
 ## Text normalisation (`speech/text_norm.py`)
 

@@ -65,3 +65,70 @@ legitimately inside normal sentences. One good example was not enough evidence.
 output looks wrong. The cost is time on those clips only (about 60 s instead of 20 s).
 
 **Decision:** use `fallback` decoding from here on.
+
+**Check on the full Hindi set (149 clips):**
+
+```
+python -m speech.evaluate_asr --manifests data/manifests/hi_test.csv --model openai/whisper-small --decoding fallback --name whisper-small_fallback_hi
+```
+
+| Decoding | WER | CER | Looping clips | Real-time factor |
+|---|---|---|---|---|
+| greedy | 67.7% | 32.8% | 11 | 1.23 |
+| fallback | 58.2% | 25.0% | 2 | 1.69 |
+
+The full-set result confirms the subset: about 10 points lower WER and 9 fewer looping
+clips. The real-time factor went up, partly from the extra decoding on hard clips and
+partly because the Marathi evaluation was running on the same CPU at the same time, so
+the speed figure from this run is an upper bound rather than a clean measurement.
+
+By gender: female 59.8% WER (73 clips), male 56.6% (76 clips). A small gap at this
+sample size, no clear sign the model is worse for one group.
+Report: `reports/asr/whisper-small_fallback_hi.md`.
+
+---
+
+## Exp 3: Baseline, Whisper-small on Marathi (fallback decoding)
+
+**Question:** how does the same model do on Marathi, a language with much less
+training data in Whisper?
+
+```
+python -m speech.evaluate_asr --manifests data/manifests/mr_test.csv --model openai/whisper-small --decoding fallback --name whisper-small_fallback_mr
+```
+
+**Result:** WER 108.0%, CER 43.7% on 146 clips (Hindi with the same setup: 58.2% / 25.0%).
+Report: `reports/asr/whisper-small_fallback_mr.md`.
+
+**Why WER is above 100%:** WER counts substituted, deleted and inserted words, so a model
+that writes more words than were spoken can exceed 100%.
+
+**Error breakdown** (share of reference words):
+
+| | Hindi | Marathi |
+|---|---|---|
+| Output words compared with reference words | +1% | +21% |
+| Substitutions | 47.9% | 83.9% |
+| Deletions | 4.5% | 1.7% |
+| Insertions | 5.8% | 22.4% |
+| CER / CER ignoring spaces | 25.0% / 27.8% | 43.7% / 44.9% |
+
+**What this shows:**
+- My first guess was that word splitting was the main Marathi problem (e.g.
+  रुग्णालयाने -> रुगना लया ने). The insertions confirm splitting happens and explain
+  the WER above 100%, but CER barely changes when spaces are ignored, so the letters
+  themselves are mostly wrong too. Splitting is not the main problem.
+- The main problem is that the model does not know Marathi spelling and vocabulary
+  well. It often writes Hindi words instead (पाँच for पाच, अच्छे), and 7 clips drifted
+  into English or another script (`wrong_script`).
+- Part of the measured error comes from the evaluation, not the model: 44 of 146
+  Marathi references write numbers as digits ("802 11", "2 4ghz") while the model
+  writes them as words (41 clips tagged `number_mismatch`). A number normaliser for
+  Marathi would make the comparison fairer; it is listed as a known limitation.
+- By gender (100 male, 46 female clips): male 111.3% WER, female 100.8%. Both are high;
+  the gap is in the opposite direction from the clip imbalance and not large enough to
+  conclude a bias.
+
+**Decision:** fine-tune on Marathi. The errors point to missing language knowledge,
+which is what training on Marathi speech addresses, while the decoding fix from Exp 2
+is already in place.

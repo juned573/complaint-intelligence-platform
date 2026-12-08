@@ -74,6 +74,23 @@ Gemini API allow Google to use submitted content to improve its products. Real c
 complaints should only be processed on a paid tier with suitable data terms, after checking
 the current terms.
 
+### Voice recordings (speech-to-text)
+
+A voice is personal data: it can identify the speaker, and a spoken complaint can contain
+names, phone numbers and addresses just like a written one.
+
+| Control | Status |
+|---|---|
+| Audio is transcribed locally by Whisper (not sent to a third party) | Met |
+| Uploaded audio is written to a temporary file only to decode it, then deleted | Met (`app/speech_service.py`) |
+| Logs record only duration, timing and text length, never audio or transcripts | Met, checked by a test |
+| Evaluation audio, manifests and per-clip predictions stay out of Git (`data/`) | Met |
+| Own test recordings are made with the speaker's consent and can be deleted at any time | Met (`docs/recording_guide.md`) |
+| The transcript is then classified by Gemini, so the third-party point above applies to it | Gap, same as for typed complaints |
+| No notice yet telling a caller their voice is processed automatically | Gap |
+
+The public datasets used (FLEURS, CC-BY-4.0) contain no health or child data.
+
 ## 6. Next steps, in priority order
 
 1. Mask phone numbers and names before calling the API (data minimisation).
