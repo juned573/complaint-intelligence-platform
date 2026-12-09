@@ -251,9 +251,88 @@ languages share a script and many sounds, so learning one pushed the other aside
 
 English baseline for the same check: the base model gets 6.4% WER / 2.8% CER on 150 FLEURS
 English clips (female 6.5%, male 6.2%), so English is already good and is the number to
-protect.
+protect. The Marathi model on the same English clips:
+
+```
+python -m speech.evaluate_asr --manifests data/manifests/en_test.csv --model models/whisper-small-mr --decoding fallback --name whisper-small-mr-finetuned_fallback_en
+```
+
+| English test (150 clips) | Base model | Marathi fine-tuned |
+|---|---|---|
+| WER | 6.4% | 7.2% |
+| CER | 2.8% | 3.2% |
+
+English got only slightly worse. Hindi and Marathi share the Devanagari script and many
+sounds, so the model confused them; English uses a different alphabet, which keeps it
+apart.
 
 **Consequence:** a Marathi-only model cannot replace the base model in an app that
 receives Hindi, Marathi and mixed complaints. That leads to Exp 5: train Hindi and Marathi
 together, mix in some English so it is not forgotten, and balance male and female
 speakers.
+
+
+---
+
+## Exp 5: Hindi + Marathi together, English replay, gender-balanced
+
+**Question:** can one model improve Hindi and Marathi together without forgetting
+English, and does hearing male and female speakers equally often close the gap from
+Exp 4?
+
+**Setup:** full fine-tuning of Whisper-small on FLEURS Hindi train (2,115 clips) and
+Marathi train (3,254), plus 596 English train clips mixed in only so English is not
+forgotten (replay). Clips are drawn by weight so Hindi and Marathi each get 42.5% of the
+draws and English 15%, and within each language men and women are drawn equally often
+(the under-represented group is repeated more; nothing is dropped). 1,500 steps, batch
+16 (about 4 passes), learning rate 1e-5, 200 warm-up steps. Validation every 250 steps
+on 100 dev clips per language, with the language detected by the model rather than
+given. The checkpoint with the lowest average Hindi/Marathi dev WER is kept. Free Colab
+T4, 88 minutes of training.
+
+```
+python -m speech.finetune_whisper --langs hi mr --replay en --balance-gender --max-steps 1500 --eval-steps 250 --max-dev 100 --output models/whisper-small-hi-mr
+```
+
+Training mix as printed by the script:
+
+| Language | Gender | Clips | Share of draws |
+|---|---|---|---|
+| Hindi | female | 867 | 0.212 |
+| Hindi | male | 1,248 | 0.212 |
+| Marathi | female | 1,865 | 0.212 |
+| Marathi | male | 1,389 | 0.212 |
+| English | female | 362 | 0.075 |
+| English | male | 234 | 0.075 |
+
+**Dev results (WER, 100 clips per language):**
+
+| Step | Hindi | Marathi | English | Validation loss |
+|---|---|---|---|---|
+| before training | 71.3% | 125.8% | 7.9% | |
+| 250 | 37.2% | 62.5% | 7.5% | 0.367 |
+| 500 | 31.7% | 50.8% | 8.3% | 0.327 |
+| 750 | 28.7% | 49.2% | 8.8% | 0.319 |
+| 1000 | 28.5% | 47.5% | 8.3% | 0.318 |
+| 1250 (kept) | 26.6% | 45.1% | 8.2% | 0.322 |
+| 1500 | 27.6% | 44.7% | 8.5% | 0.322 |
+
+**Reading it:**
+- Hindi improved from 71% to 27% dev WER, where the Marathi-only model of Exp 4 had made
+  Hindi worse. Training the two together removed the forgetting.
+- Marathi reached about 45% dev WER, close to the Marathi-only model (46.7% on its
+  200-clip dev set), so sharing the training with Hindi did not cost Marathi.
+- English stayed at about 8% (7.9% before), so the replay did its job.
+- Validation loss was lowest at step 1000 and flat afterwards, later than in Exp 4
+  (step 600), which fits having almost twice as much training data.
+- The "missing keys ... proj_out.weight" message when the best checkpoint is reloaded is
+  expected: Whisper's output layer shares its weights with the token embeddings, so it
+  is rebuilt from them.
+
+**What happened to the first run:** it finished, but the model was written to Colab's
+temporary disk and was lost when the session expired, before it could be downloaded.
+The numbers above come from its saved log. The run is repeated with identical settings
+and the output written to Google Drive, so the test-set evaluation (and the check of the
+male/female gap) uses the same configuration.
+
+**Test-set results:** pending the re-run.
