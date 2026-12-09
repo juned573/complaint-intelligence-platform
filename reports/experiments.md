@@ -132,3 +132,99 @@ that writes more words than were spoken can exceed 100%.
 **Decision:** fine-tune on Marathi. The errors point to missing language knowledge,
 which is what training on Marathi speech addresses, while the decoding fix from Exp 2
 is already in place.
+
+---
+
+## Exp 4: Full fine-tuning of Whisper-small on Marathi
+
+**Question:** does training on Marathi speech fix the base model's Marathi errors, and
+where does it start to overfit?
+
+**Setup:** all weights trained (full fine-tuning) on FLEURS Marathi train, 3,254 clips
+after quality checks. 1,000 steps, batch size 16 (about 5 passes over the data),
+learning rate 1e-5 with 200 warm-up steps, fp16, gradient checkpointing. Validation on
+200 dev clips every 200 steps; the checkpoint with the lowest dev WER is kept. Free
+Colab T4 GPU, about 1 hour.
+
+```
+python -m speech.finetune_whisper --lang mr --model openai/whisper-small --max-steps 1000 --eval-steps 200 --output models/whisper-small-mr
+```
+
+Notebook: `notebooks/finetune_whisper_colab.ipynb`. Curves and history:
+`reports/finetune/`.
+
+![Learning curves](finetune/learning_curves.png)
+
+| Step | Validation loss | Dev WER | Dev CER |
+|---|---|---|---|
+| before training | | 122.0% | |
+| 200 | 0.438 | 58.4% | 18.8% |
+| 400 | 0.360 | 50.0% | 15.4% |
+| 600 | 0.356 | 47.0% | 14.4% |
+| 800 | 0.378 | 46.9% | 14.3% |
+| 1000 | 0.392 | 46.7% | 14.3% |
+
+**Reading the curves:**
+- Training loss fell from about 1.05 to 0.06; validation loss bottomed out at steps
+  400-600 and then rose. The widening gap after step 600 is overfitting: the model keeps
+  fitting the training clips but gets slightly worse at predicting unseen ones.
+- Dev WER kept creeping down after step 600 (47.0% -> 46.7%) while validation loss rose.
+  Loss also measures confidence: after 600 steps the model becomes more confident on
+  tokens it gets wrong, which raises the loss, while the words it outputs barely change,
+  so WER stays flat.
+- So the last 400 steps added almost nothing. With the same data, stopping around step
+  600 would give the same accuracy for 60% of the compute and a less over-confident
+  model. More training data, rather than more steps, is what would help next.
+- The kept checkpoint is step 1000 (lowest dev WER), the automatic rule. Its difference
+  from step 600 is within noise for 200 clips.
+
+**Test-set result** (the same 146 FLEURS Marathi test clips and fallback decoding as Exp 3;
+the test split was never used during training or checkpoint selection):
+
+```
+python -m speech.evaluate_asr --manifests data/manifests/mr_test.csv --model models/whisper-small-mr --decoding fallback --name whisper-small-mr-finetuned_fallback_mr
+```
+
+| Marathi test | Base Whisper-small | Fine-tuned | Change |
+|---|---|---|---|
+| WER | 108.0% | 43.3% | -64.7 points |
+| CER | 43.7% | 13.9% | -29.8 points |
+| Looping clips | 9 | 0 | |
+| Wrong script / drifting into English | 7 | 0 | |
+| `number_mismatch` clips | 41 | 30 | |
+| Real-time factor (CPU) | 1.61 | 1.05 | |
+
+Report: `reports/asr/whisper-small-mr-finetuned_fallback_mr.md`. The real-time factor
+improved partly because fewer clips needed re-decoding and partly because the baseline
+run shared the CPU with another evaluation.
+
+**A gap between male and female speakers appeared:**
+
+| | Female | Male |
+|---|---|---|
+| Test clips | 46 | 100 |
+| WER before -> after | 100.8% -> 25.4% | 111.3% -> 51.5% |
+| CER before -> after | 38.0% -> 7.7% | 46.3% -> 16.7% |
+| WER without clips containing digits | 24.9% | 50.0% |
+| Median clip WER | 23.0% | 50.9% |
+| Same 6 sentences read by both | 20.5% | 54.3% |
+| Average loudness | -41.6 dBFS | -27.4 dBFS |
+| Share of FLEURS Marathi train clips | 57% | 43% |
+
+Checks before believing it: the gap is not caused by numbers, by a few very bad clips
+(male WER is 49.7% without its 5 worst), or by different sentences (it holds on
+sentences read by both). Both groups improved a lot and neither got worse, but female
+speakers improved much more.
+
+Possible causes, which this data cannot separate: the training data leans female (57%),
+and the male test clips look like a different recording setup or a small number of
+speakers (much louder on average). FLEURS has no speaker IDs, so "male" here may mean
+"a few particular men", and speaker and gender effects are mixed together.
+
+Next steps: cluster clips by speaker using voice embeddings to report per-speaker error,
+rebalance or oversample male speech in training, and add more male speakers from other
+Marathi datasets (Common Voice, AI4Bharat Kathbath). Until then, the model should not be
+assumed to work equally well for all speakers.
+
+**Decision:** keep the fine-tuned model as the Marathi model (it is better for everyone
+than the base model) and report the gap as a known limitation in the model card.
