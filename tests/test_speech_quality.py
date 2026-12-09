@@ -13,23 +13,36 @@ TEXT_5S = "मेरा प्रोडक्ट अभी तक डिली�
 
 
 def tone(seconds: float, amplitude: float) -> np.ndarray:
+    """A steady tone: constant loudness, so it is NOT speech-like."""
     t = np.arange(int(seconds * SAMPLE_RATE)) / SAMPLE_RATE
     return (amplitude * np.sin(2 * np.pi * 220 * t)).astype(np.float32)
+
+
+def speechlike(seconds: float, amplitude: float, background: float = None) -> np.ndarray:
+    """Bursts of sound (0.3 s 'syllables') with 0.2 s pauses over a quiet background,
+    so loud and quiet parts alternate like real speech."""
+    rng = np.random.default_rng(0)
+    background = amplitude / 100 if background is None else background
+    audio = (background * rng.standard_normal(int(seconds * SAMPLE_RATE))).astype(np.float32)
+    step, burst = int(0.5 * SAMPLE_RATE), int(0.3 * SAMPLE_RATE)
+    for start in range(0, len(audio) - burst, step):
+        audio[start:start + burst] += tone(0.3, amplitude)
+    return audio
 
 
 # ---------- Quality checks ----------
 
 def test_normal_clip_passes():
-    report = check_clip(tone(5, 0.2), TEXT_5S)
+    report = check_clip(speechlike(5, 0.2), TEXT_5S)
     assert report.ok and report.problems == [] and report.warnings == []
 
 
 def test_too_short_clip_is_excluded():
-    assert "too_short" in check_clip(tone(0.5, 0.2), "हाँ").problems
+    assert "too_short" in check_clip(speechlike(0.5, 0.2), "हाँ").problems
 
 
 def test_too_long_clip_is_excluded():
-    assert "too_long" in check_clip(tone(31, 0.2), TEXT_5S * 6).problems
+    assert "too_long" in check_clip(speechlike(31, 0.2), TEXT_5S * 6).problems
 
 
 def test_silence_is_excluded():
@@ -38,12 +51,23 @@ def test_silence_is_excluded():
 
 
 def test_quiet_speech_is_kept_with_a_warning():
-    # Quiet overall, but with a louder moment, like a speaker far from the mic
-    audio = tone(5, 0.002)
-    audio[SAMPLE_RATE:SAMPLE_RATE + 4000] = tone(0.25, 0.02)
-    report = check_clip(audio, TEXT_5S)
+    # Quiet overall (average below -45 dB), like a speaker far from the mic
+    report = check_clip(speechlike(5, 0.006), TEXT_5S)
     assert report.ok
     assert "very_quiet" in report.warnings
+
+
+def test_very_low_volume_speech_is_not_mistaken_for_silence():
+    # Like FLEURS English: everything about 30 dB quieter, but the words still stand
+    # well above the pauses, so it is speech, not silence
+    report = check_clip(speechlike(5, 0.0015, background=0.00003), TEXT_5S)
+    assert "silent" not in report.problems
+    assert report.ok
+
+
+def test_steady_hum_without_speech_is_silent():
+    # A constant tone has no contrast between loud and quiet parts
+    assert "silent" in check_clip(tone(5, 0.05), TEXT_5S).problems
 
 
 def test_clipped_audio_is_excluded():

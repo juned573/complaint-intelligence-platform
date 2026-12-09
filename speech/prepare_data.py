@@ -38,7 +38,7 @@ AUDIO_DIR = DATA_DIR / "audio"
 MANIFEST_DIR = DATA_DIR / "manifests"
 
 FLEURS_REPO = "google/fleurs"
-FLEURS_CODES = {"hi": "hi_in", "mr": "mr_in"}
+FLEURS_CODES = {"hi": "hi_in", "mr": "mr_in", "en": "en_us"}
 TSV_COLUMNS = ["sentence_id", "file_name", "raw_transcription", "transcription",
                "phonemes", "num_samples", "gender"]
 SPLITS = ("train", "dev", "test")

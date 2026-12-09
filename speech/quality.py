@@ -14,8 +14,13 @@ SAMPLE_RATE = 16_000
 # Thresholds (documented in docs/dataset_card.md)
 MIN_DURATION_S = 1.0
 MAX_DURATION_S = 30.0          # Whisper reads at most 30 seconds at a time
-SILENT_PEAK_FRAME_DB = -60.0   # even the loudest 25 ms is this quiet: nothing was recorded
+MIN_SPEECH_CONTRAST_DB = 10.0  # loud parts must stand this far above the background
+DIGITAL_SILENCE_DB = -80.0     # loudest 25 ms below this: nothing at all was recorded
 QUIET_RMS_DB = -45.0           # average below this: very quiet, kept but flagged
+# Why contrast and not a fixed level: FLEURS English is recorded about 28 dB quieter than
+# FLEURS Hindi, so a fixed level marked real (quiet) English speech as silence. In a
+# recording with speech the words stand well above the pauses; in silence everything is
+# about the same level, whatever the recording volume.
 MAX_CLIPPED_RATIO = 0.01       # more than 1% of samples at full scale = clipping
 FRAME = 400                    # 25 ms at 16 kHz
 MIN_CHARS_PER_SECOND = 2.0     # far fewer characters than expected for the speech
@@ -34,16 +39,29 @@ def rms_db(audio: np.ndarray) -> float:
     return 20.0 * np.log10(rms) if rms > 0 else float("-inf")
 
 
-def loudest_frame_db(audio: np.ndarray, frame: int = FRAME) -> float:
-    """Loudness of the loudest 25 ms. Separates quiet speech from real silence:
-    a quiet recording still has louder moments where someone speaks."""
+def _frame_db(audio: np.ndarray, frame: int = FRAME) -> np.ndarray:
+    """Loudness of each 25 ms frame in dB (very low floor instead of minus infinity)."""
     usable = len(audio) // frame * frame
     if usable == 0:
-        return rms_db(audio)
+        return np.array([rms_db(audio)])
     frames = audio[:usable].reshape(-1, frame).astype(np.float64)
     rms = np.sqrt(np.mean(np.square(frames), axis=1))
-    peak = float(rms.max())
-    return 20.0 * np.log10(peak) if peak > 0 else float("-inf")
+    return 20.0 * np.log10(np.maximum(rms, 1e-10))
+
+
+def loudest_frame_db(audio: np.ndarray, frame: int = FRAME) -> float:
+    """Loudness of the loudest 25 ms."""
+    if audio.size == 0 or not np.any(audio):
+        return float("-inf")
+    return float(_frame_db(audio, frame).max())
+
+
+def speech_contrast_db(audio: np.ndarray, frame: int = FRAME) -> float:
+    """How far the loud parts (95th percentile frame) stand above the quiet parts
+    (10th percentile frame). High for speech at any volume, near zero for silence or a
+    steady hum."""
+    db = _frame_db(audio, frame)
+    return float(np.percentile(db, 95) - np.percentile(db, 10))
 
 
 def clipped_ratio(audio: np.ndarray, threshold: float = 0.999) -> float:
@@ -78,6 +96,7 @@ def check_clip(audio: np.ndarray, transcript: str, sample_rate: int = SAMPLE_RAT
     duration = duration_seconds(audio, sample_rate)
     loudness = rms_db(audio)
     peak_frame = loudest_frame_db(audio)
+    contrast = speech_contrast_db(audio)
     clipped = clipped_ratio(audio)
     text_len = len((transcript or "").replace(" ", ""))
     cps = text_len / duration if duration > 0 else 0.0
@@ -87,7 +106,7 @@ def check_clip(audio: np.ndarray, transcript: str, sample_rate: int = SAMPLE_RAT
         problems.append("too_short")
     if duration > MAX_DURATION_S:
         problems.append("too_long")
-    if peak_frame < SILENT_PEAK_FRAME_DB:
+    if peak_frame < DIGITAL_SILENCE_DB or contrast < MIN_SPEECH_CONTRAST_DB:
         problems.append("silent")
     elif loudness < QUIET_RMS_DB:
         warnings.append("very_quiet")
