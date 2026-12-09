@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review clip</title>
+<style>
+  body { font-family: system-ui, "Segoe UI", "Noto Sans Devanagari", sans-serif; margin: 0; background: #f6f7f6; color: #1d2a22; line-height: 1.6; }
+  main { max-width: 820px; margin: 0 auto; padding: 20px 16px 40px; }
+  .card { background: #fff; border: 1px solid #e2e7e3; border-radius: 10px; padding: 16px; margin-top: 14px; }
+  h1 { font-size: 1.2rem; margin: 0; }
+  .muted { color: #5d6b62; font-size: 0.9rem; }
+  audio { width: 100%; margin-top: 8px; }
+  .row-label { font-weight: 600; margin-top: 10px; }
+  .equal { }
+  .del { background: #fde2e1; text-decoration: line-through; }
+  .ins { background: #dff3e6; }
+  .rep-ref { background: #fde2e1; }
+  .rep-hyp { background: #fff1d6; }
+  label { display: block; margin-top: 10px; font-weight: 600; }
+  textarea, input[type=text] { width: 100%; font: inherit; padding: 8px; box-sizing: border-box; }
+  .verdicts label { display: inline-block; font-weight: 400; margin-right: 16px; }
+  button { margin-top: 12px; font: inherit; padding: 8px 18px; background: #2e7d4f; color: #fff; border: 0; border-radius: 6px; cursor: pointer; }
+  a { color: #2e7d4f; }
+</style>
+</head>
+<body>
+<main>
+  <p><a href="/?name={{ name }}">&larr; back to the list</a></p>
+  <h1>{{ row.utt_id }}</h1>
+  <p class="muted">Language: {{ row.lang }} &middot; WER {{ "%.0f" | format((row.wer | float) * 100) if row.wer else "-" }}% &middot;
+     CER {{ "%.0f" | format((row.cer | float) * 100) if row.cer else "-" }}% &middot; {{ row.duration_s }}s
+     {% if row.tags %}&middot; tags: {{ row.tags | replace("|", ", ") }}{% endif %}
+     {% if row.warnings %}&middot; audio: {{ row.warnings }}{% endif %}</p>
+
+  <div class="card">
+    <audio controls preload="none" src="/audio/{{ name }}/{{ row.utt_id }}"></audio>
+
+    <div class="row-label">Reference</div>
+    <div>{% for kind, ref, hyp in diff %}{% if kind == "equal" %}<span>{{ ref }}</span>{% elif kind == "delete" %}<span class="del">{{ ref }}</span>{% elif kind == "replace" %}<span class="rep-ref">{{ ref }}</span>{% endif %} {% endfor %}</div>
+
+    <div class="row-label">Model output</div>
+    <div>{% for kind, ref, hyp in diff %}{% if kind == "equal" %}<span>{{ hyp }}</span>{% elif kind == "insert" %}<span class="ins">{{ hyp }}</span>{% elif kind == "replace" %}<span class="rep-hyp">{{ hyp }}</span>{% endif %} {% endfor %}</div>
+    <p class="muted">Red: words the model missed or got wrong &middot; yellow: what it wrote instead &middot; green: words it added.</p>
+  </div>
+
+  <form class="card" method="post" action="/clip/{{ name }}/{{ row.utt_id }}">
+    <div class="verdicts">
+      {% for key, label in verdicts.items() %}
+      <label><input type="radio" name="verdict" value="{{ key }}" required
+        {% if review and review.verdict == key %}checked{% endif %}> {{ label }}</label>
+      {% endfor %}
+    </div>
+    <label for="corrected_text">Correct transcript (if the reference is wrong)</label>
+    <textarea id="corrected_text" name="corrected_text" rows="2">{{ review.corrected_text if review else "" }}</textarea>
+    <label for="note">What went wrong</label>
+    <input id="note" type="text" name="note" value="{{ review.note if review else "" }}"
+      placeholder="e.g. number read as words, speaker far from mic, English word in Devanagari">
+    <button type="submit">Save verdict</button>
+  </form>
+</main>
+</body>
+</html>

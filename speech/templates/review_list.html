@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASR review</title>
+<style>
+  body { font-family: system-ui, "Segoe UI", "Noto Sans Devanagari", sans-serif; margin: 0; background: #f6f7f6; color: #1d2a22; }
+  main { max-width: 1000px; margin: 0 auto; padding: 20px 16px 40px; }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; }
+  .muted { color: #5d6b62; font-size: 0.9rem; }
+  form.filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 14px 0; }
+  select, button { font: inherit; padding: 5px 8px; }
+  .counts span { display: inline-block; margin-right: 14px; }
+  table { width: 100%; border-collapse: collapse; background: #fff; font-size: 0.9rem; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid #e2e7e3; vertical-align: top; }
+  th { background: #eef2ef; }
+  a { color: #2e7d4f; }
+  .wer { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tags { color: #8a4f00; font-size: 0.82rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>ASR review</h1>
+  <p class="muted">Listen to each clip, compare the model output with the reference and record a verdict. Worst clips first.</p>
+
+  <form class="filters" method="get" action="/">
+    <label>Run
+      <select name="name">
+        {% for r in runs %}<option value="{{ r }}" {% if r == name %}selected{% endif %}>{{ r }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Language
+      <select name="lang">
+        <option value="">all</option>
+        <option value="hi" {% if lang == "hi" %}selected{% endif %}>Hindi</option>
+        <option value="mr" {% if lang == "mr" %}selected{% endif %}>Marathi</option>
+      </select>
+    </label>
+    <label>Show
+      <select name="only">
+        <option value="unreviewed" {% if only == "unreviewed" %}selected{% endif %}>not reviewed yet</option>
+        <option value="all" {% if only == "all" %}selected{% endif %}>all clips</option>
+      </select>
+    </label>
+    <button type="submit">Apply</button>
+  </form>
+
+  <p class="counts muted">Reviewed: {{ reviewed }} &middot;
+    {% for key, label in verdicts.items() %}<span>{{ label }}: {{ counts[key] }}</span>{% endfor %}
+  </p>
+
+  <table>
+    <tr><th>Clip</th><th>Lang</th><th>WER</th><th>Tags</th><th>Reference</th></tr>
+    {% for r in rows %}
+    <tr>
+      <td><a href="/clip/{{ name }}/{{ r.utt_id }}">{{ r.utt_id[-14:] }}</a></td>
+      <td>{{ r.lang }}</td>
+      <td class="wer">{{ "%.0f" | format((r.wer | float) * 100) if r.wer else "-" }}%</td>
+      <td class="tags">{{ r.tags | replace("|", ", ") }}</td>
+      <td>{{ r.reference }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="5">Nothing left to review here.</td></tr>
+    {% endfor %}
+  </table>
+</main>
+</body>
+</html>

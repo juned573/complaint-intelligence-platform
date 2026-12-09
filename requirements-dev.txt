@@ -2,3 +2,6 @@
 # Vercel installs requirements.txt only, so these never reach the live app.
 -r requirements.txt
 pytest
+# Light libraries used by the speech tests (no PyTorch needed for them)
+numpy
+jiwer

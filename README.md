@@ -17,8 +17,10 @@ are too vague to classify are sent to a person for manual review instead of bein
 forced into a category.
 
 There is a simple web page for trying it out and a REST API for connecting it to other
-systems. Built with Python, LangGraph, LangChain, FastAPI, Jinja2 and the Google Gemini
-API.
+systems. Complaints can also be spoken: a Whisper speech-to-text module transcribes Hindi
+and Marathi audio, with its own data pipeline, evaluation and fine-tuning setup (see
+[Speech-to-text](#speech-to-text-whisper)). Built with Python, PyTorch, Hugging Face
+Transformers, LangGraph, LangChain, FastAPI, Jinja2 and the Google Gemini API.
 
 This repository continues my earlier multilingual complaint classifier. I'm using it to
 add an agentic LangGraph workflow, automated tests, CI/CD, logging and tracing, an MCP
@@ -472,6 +474,72 @@ To deploy your own copy: import the GitHub repository into Vercel, add the three
 environment variables above in the project settings, turn off Deployment Protection if
 the link should be public, and deploy. No build settings need to be changed.
 
+## Speech-to-text (Whisper)
+
+Spoken complaints go through OpenAI's Whisper model (`openai/whisper-small`, run with
+Hugging Face Transformers on PyTorch) before classification. The work covers the whole
+pipeline: preparing and checking the audio data, measuring the model, finding where it
+fails, and fine-tuning it.
+
+```
+audio -> quality checks -> Whisper (CPU) -> transcript -> complaint classifier -> category
+```
+
+| Part | File | What it does |
+|---|---|---|
+| Data preparation | `speech/prepare_data.py` | Downloads FLEURS Hindi and Marathi (CC-BY-4.0), checks that no sentence is shared between train/dev/test, extracts 16 kHz audio and writes a manifest per split |
+| Quality checks | `speech/quality.py` | Flags clips that are too short, too long, silent, clipped or don't match their transcript; keeps very quiet speech but marks it |
+| Inference | `speech/transcribe.py` | Loads Whisper once and transcribes clips of up to 30 s; three decoding settings |
+| Metrics | `speech/metrics.py`, `speech/text_norm.py` | WER and CER after normalising text (Unicode form, punctuation including the danda) |
+| Error analysis | `speech/error_analysis.py` | Tags likely causes: looping output, wrong script, numbers, English words, cut-off output |
+| Evaluation | `speech/evaluate_asr.py` | Runs a model on a manifest and writes a report with scores by language, gender and loudness |
+| Review tool | `speech/review_app.py` | Internal page to listen to each clip, see the word differences and record a verdict |
+| Fine-tuning | `speech/finetune_whisper.py`, `notebooks/finetune_whisper_colab.ipynb` | Full fine-tuning of Whisper-small on Marathi on a free Colab GPU, with learning curves and best-checkpoint selection on dev WER |
+| API | `POST /transcribe`, `POST /classify/audio` | Audio in, transcript (and category) out; optional, so the text-only deployment works without PyTorch |
+
+### Results so far (Whisper-small, before fine-tuning)
+
+| Language | Clips | WER | CER |
+|---|---|---|---|
+| Hindi | 149 | 58.2% | 25.0% |
+| Marathi | 146 | 108.0% | 43.7% |
+
+FLEURS test clips, fallback decoding, laptop CPU. What the evaluation found
+(details in [reports/experiments.md](reports/experiments.md)):
+
+- With plain greedy decoding, 7% of Hindi clips got stuck repeating a word and caused
+  22% of all errors. Switching to fallback decoding fixed 9 of 11 such clips and lowered
+  Hindi WER from 67.7% to 58.2%. Blocking repeated tokens looked better on one example
+  but made normal clips worse, so it was rejected.
+- Most Hindi errors are spelling (the right word written slightly wrong), which is why
+  CER is far lower than WER.
+- Marathi is much harder for the base model: it writes many Marathi words as Hindi
+  words, splits some words into pieces (WER above 100% from inserted words), and a few
+  clips drift into English. That makes Marathi the target for fine-tuning.
+- Part of the Marathi error is an evaluation artefact: many references write numbers as
+  digits while the model writes words.
+- A first quality check wrongly marked quiet recordings as silent. Checking the audio
+  showed real speech about 20 to 25 dB quieter than usual, so those clips are now kept,
+  because quiet recordings are normal in the field.
+
+The data, the decisions and the model are documented in
+[docs/dataset_card.md](docs/dataset_card.md), [docs/model_card.md](docs/model_card.md)
+and [reports/experiments.md](reports/experiments.md).
+
+### Running it
+
+```
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install -r requirements-speech.txt
+python -m speech.prepare_data --langs hi mr --splits test --max-per-split 150
+python -m speech.evaluate_asr --manifests data/manifests/mr_test.csv --decoding fallback --name my_run
+python -m uvicorn speech.review_app:app --port 8003      (review tool)
+```
+
+The speech libraries are kept in a separate `requirements-speech.txt` because PyTorch is
+large. Two versions are pinned there because Windows Smart App Control blocked the newest
+`pandas` and the `kernels` package required by `transformers` 5.25 and later.
+
 ## Project structure
 
 ```
@@ -483,7 +551,16 @@ app/
   classifier.py          settings, prompt, Gemini model (LangChain), validation
   logging_config.py      log format, request IDs, privacy-safe error details
   schemas.py             Pydantic models for input and output
+  speech_service.py      optional speech-to-text for the API
   templates/index.html   web page, filled in by FastAPI with Jinja2
+speech/                  Whisper: data prep, quality checks, inference, metrics,
+                         error analysis, evaluation, fine-tuning, review tool
+notebooks/
+  finetune_whisper_colab.ipynb   fine-tuning on a free Colab GPU
+docs/                    dataset card, model card, recording guide
+reports/
+  experiments.md         experiment log: what was tried, results, decisions
+  asr/                   evaluation report per run
 .github/workflows/
   tests.yml              runs pytest on every pull request and push to main
 tests/
@@ -500,6 +577,7 @@ categories.yaml          company description, categories, rules, reply messages
 .env.example             settings template (copy to .env and add your key)
 requirements.txt         libraries the app needs
 requirements-dev.txt     plus tools for development (pytest)
+requirements-speech.txt  plus PyTorch, Transformers and audio libraries for Whisper
 pytest.ini               pytest settings
 vercel.json              Vercel routing and build settings
 ```
