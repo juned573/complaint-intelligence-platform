@@ -497,15 +497,31 @@ audio -> quality checks -> Whisper (CPU) -> transcript -> complaint classifier -
 | Fine-tuning | `speech/finetune_whisper.py`, `notebooks/finetune_whisper_colab.ipynb` | Full fine-tuning of Whisper-small on Marathi on a free Colab GPU, with learning curves and best-checkpoint selection on dev WER |
 | API | `POST /transcribe`, `POST /classify/audio` | Audio in, transcript (and category) out; optional, so the text-only deployment works without PyTorch |
 
-### Results so far (Whisper-small, before fine-tuning)
+### Results
 
-| Language | Clips | WER | CER |
-|---|---|---|---|
-| Hindi | 149 | 58.2% | 25.0% |
-| Marathi | 146 | 108.0% | 43.7% |
+| Model | Language | Clips | WER | CER |
+|---|---|---|---|---|
+| Whisper-small | Hindi | 149 | 58.2% | 25.0% |
+| Whisper-small | Marathi | 146 | 108.0% | 43.7% |
+| **Whisper-small fine-tuned on Marathi** | Marathi | 146 | **43.3%** | **13.9%** |
 
-FLEURS test clips, fallback decoding, laptop CPU. What the evaluation found
-(details in [reports/experiments.md](reports/experiments.md)):
+FLEURS test clips, fallback decoding, laptop CPU. The fine-tuned model was trained for
+about an hour on a free Colab GPU (3,254 Marathi clips, full fine-tuning) and evaluated
+on test clips it never saw.
+
+![Learning curves](reports/finetune/learning_curves.png)
+
+What the evaluation found (details in [reports/experiments.md](reports/experiments.md)):
+
+- Fine-tuning cut Marathi CER from 43.7% to 13.9% and removed the looping and the drift
+  into other scripts. Validation loss was lowest around step 600 and then rose while
+  training loss kept falling (overfitting), and dev WER barely changed after step 600,
+  so stopping there would have saved 40% of the compute.
+- After fine-tuning, male test clips have about twice the WER of female ones (51.5% vs
+  25.4%), even on the same sentences. The training data leans female and the male test
+  clips may come from a few speakers with a different recording setup; FLEURS has no
+  speaker IDs, so the cause is not settled. It is listed as a known limitation, with
+  next steps (per-speaker analysis, rebalancing, more male speakers).
 
 - With plain greedy decoding, 7% of Hindi clips got stuck repeating a word and caused
   22% of all errors. Switching to fallback decoding fixed 9 of 11 such clips and lowered
@@ -515,7 +531,7 @@ FLEURS test clips, fallback decoding, laptop CPU. What the evaluation found
   CER is far lower than WER.
 - Marathi is much harder for the base model: it writes many Marathi words as Hindi
   words, splits some words into pieces (WER above 100% from inserted words), and a few
-  clips drift into English. That makes Marathi the target for fine-tuning.
+  clips drift into English. That made Marathi the target for fine-tuning.
 - Part of the Marathi error is an evaluation artefact: many references write numbers as
   digits while the model writes words.
 - A first quality check wrongly marked quiet recordings as silent. Checking the audio

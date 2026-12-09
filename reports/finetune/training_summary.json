@@ -1,0 +1,20 @@
+{
+  "base_model": "openai/whisper-small",
+  "language": "mr",
+  "train_clips": 3254,
+  "dev_clips": 200,
+  "dev_wer_before": 1.219811590065658,
+  "best_dev_wer": 0.46674279189266343,
+  "best_checkpoint": "models/whisper-small-mr/checkpoints/checkpoint-1000",
+  "settings": {
+    "lang": "mr",
+    "model": "openai/whisper-small",
+    "max_steps": 1000,
+    "batch_size": 16,
+    "learning_rate": 1e-05,
+    "warmup_steps": 200,
+    "eval_steps": 200,
+    "max_dev": 200,
+    "seed": 42
+  }
+}

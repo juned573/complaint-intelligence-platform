@@ -6,9 +6,11 @@
   Hugging Face Transformers (PyTorch).
 - **Decoding:** `fallback` (re-decode with temperature when the output is repetitive or
   unlikely). Chosen in Exp 2 of `reports/experiments.md`.
-- **Fine-tuned version:** planned, Whisper-small fully fine-tuned on FLEURS Marathi
-  (`speech/finetune_whisper.py`, `notebooks/finetune_whisper_colab.ipynb`). This card
-  will be updated with its results.
+- **Fine-tuned version (Marathi):** Whisper-small fully fine-tuned on FLEURS Marathi train
+  (3,254 clips, 1,000 steps, batch 16, learning rate 1e-5, free Colab T4, about 1 hour),
+  keeping the checkpoint with the lowest dev WER. Script: `speech/finetune_whisper.py`,
+  notebook: `notebooks/finetune_whisper_colab.ipynb`, curves: `reports/finetune/`.
+  The weights (about 1 GB) are not in Git.
 
 ## Intended use
 
@@ -25,14 +27,20 @@ FLEURS read speech, 150 random test clips per language (149 Hindi and 146 Marath
 quality checks). See `docs/dataset_card.md`. Own recordings of informal complaints are
 planned as a second evaluation set closer to real use (`docs/recording_guide.md`).
 
-## Results (Whisper-small, fallback decoding, CPU)
+## Results (fallback decoding, CPU)
 
-| Language | Clips | WER | CER | Real-time factor |
-|---|---|---|---|---|
-| Hindi | 149 | 58.2% | 25.0% | 1.69 |
-| Marathi | 146 | 108.0% | 43.7% | 1.61 |
+| Model | Language | Clips | WER | CER | Real-time factor |
+|---|---|---|---|---|---|
+| Whisper-small (base) | Hindi | 149 | 58.2% | 25.0% | 1.69 |
+| Whisper-small (base) | Marathi | 146 | 108.0% | 43.7% | 1.61 |
+| **Whisper-small fine-tuned on Marathi** | Marathi | 146 | **43.3%** | **13.9%** | 1.05 |
 
-By gender: Hindi female 59.8% / male 56.6% WER; Marathi female 100.8% / male 111.3%.
+Fine-tuning removed the looping and the drift into other scripts on Marathi and cut CER
+from 43.7% to 13.9%. Details and learning curves: Exp 3 and Exp 4 in
+`reports/experiments.md`.
+
+By gender (WER): Hindi base female 59.8% / male 56.6%; Marathi base female 100.8% /
+male 111.3%; **Marathi fine-tuned female 25.4% / male 51.5%**.
 
 Real-time factor above 1 means transcription is slower than the audio on this laptop
 CPU (AMD Ryzen 7 5700U): a 10 second complaint takes about 15 to 17 seconds. These
@@ -40,6 +48,11 @@ runs shared the CPU with another evaluation, so the speed is an upper bound.
 
 ## Known weaknesses
 
+- **Male vs female speakers (fine-tuned Marathi model):** WER is about twice as high on
+  male test clips (51.5%) as on female ones (25.4%), also on the same sentences. Possible
+  causes are a female-leaning training set (57%) and male test clips that seem to come
+  from a different recording setup or a few speakers; FLEURS has no speaker IDs, so
+  these cannot be separated yet. Do not assume equal accuracy for all speakers.
 - **Spelling:** the model often hears the right word but spells it wrong (nukta, vowel
   signs, aspirated letters). That is why CER is much lower than WER.
 - **Marathi:** many Marathi words come out as Hindi words, some words are split into
