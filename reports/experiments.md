@@ -228,3 +228,32 @@ assumed to work equally well for all speakers.
 
 **Decision:** keep the fine-tuned model as the Marathi model (it is better for everyone
 than the base model) and report the gap as a known limitation in the model card.
+
+**Did training on Marathi only hurt the other languages? (forgetting check)**
+
+```
+python -m speech.evaluate_asr --manifests data/manifests/hi_test.csv --model models/whisper-small-mr --decoding fallback --name whisper-small-mr-finetuned_fallback_hi
+python -m speech.evaluate_asr --manifests data/manifests/en_test.csv --model openai/whisper-small --decoding fallback --name whisper-small_fallback_en
+```
+
+| Hindi test (149 clips) | Base model | Marathi fine-tuned |
+|---|---|---|
+| WER | 58.2% | 75.9% |
+| CER | 25.0% | 27.2% |
+| Clips worse / better | | 125 / 8 |
+
+Yes, for Hindi. The model now writes Hindi as if it were Marathi: है becomes the Marathi
+spelling हे (33 times) or the Marathi word आहे, कई becomes काही and लोग becomes लोक, the Hindi
+न in लेने/बनाने becomes the Marathi ण, and words are joined the way Marathi attaches
+endings (के लिए -> केलीये). The letters stay mostly right (CER +2 points) but many words now
+carry Marathi spellings (WER +18 points). This is catastrophic forgetting: the two
+languages share a script and many sounds, so learning one pushed the other aside.
+
+English baseline for the same check: the base model gets 6.4% WER / 2.8% CER on 150 FLEURS
+English clips (female 6.5%, male 6.2%), so English is already good and is the number to
+protect.
+
+**Consequence:** a Marathi-only model cannot replace the base model in an app that
+receives Hindi, Marathi and mixed complaints. That leads to Exp 5: train Hindi and Marathi
+together, mix in some English so it is not forgotten, and balance male and female
+speakers.
